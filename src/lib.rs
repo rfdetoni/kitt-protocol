@@ -26,6 +26,9 @@ pub use semantic::*;
 mod runtime;
 pub use runtime::*;
 
+mod inference;
+pub use inference::*;
+
 pub const PROTOCOL_VERSION: u16 = 1;
 pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
 

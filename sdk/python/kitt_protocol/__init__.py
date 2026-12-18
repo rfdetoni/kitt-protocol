@@ -8,3 +8,4 @@ from .cleanroom import CleanRoomContractError, decode_cleanroom_contract, valida
 
 from .cortex import CortexEvent, CortexDelivery, CortexPreflight, CortexContextProjection, CortexRouteAdvice
 from .runtime import *  # noqa: F401,F403
+from .inference import *  # noqa: F401,F403

@@ -258,6 +258,87 @@ def runtime_capabilities_parity() -> None:
         fail("TypeScript WorkerExecuteResponse missing")
 
 
+def inference_contract_parity() -> None:
+    python_source = read("sdk/python/kitt_protocol/inference.py")
+    python_module = ast.parse(python_source)
+    rust = read("src/inference.rs")
+    ts = read("sdk/typescript/src/inference.ts")
+    schema = json.loads(read("schemas/inference.schema.json"))["$defs"]
+
+    for enum_name in (
+        "InferenceSessionProtocol",
+        "InferenceServerStatus",
+        "InferenceErrorCode",
+    ):
+        cls = next(
+            n for n in python_module.body if isinstance(n, ast.ClassDef) and n.name == enum_name
+        )
+        py_values = {
+            n.value.value
+            for n in cls.body
+            if isinstance(n, ast.Assign) and isinstance(n.value, ast.Constant) and isinstance(n.value.value, str)
+        }
+        rust_match = re.search(
+            rf"pub enum {re.escape(enum_name)} \{{(?P<body>.*?)\n\}}",
+            rust,
+            re.S,
+        )
+        if not rust_match:
+            fail(f"Rust enum {enum_name} not found in src/inference.rs")
+        rust_values = {
+            snake(v)
+            for v in re.findall(r"^\s*([A-Z][A-Za-z0-9_]*)\s*,?\s*$", rust_match.group("body"), re.M)
+        }
+        ts_match = re.search(
+            rf"export type {re.escape(enum_name)}\s*=\s*(?P<body>.*?);",
+            ts,
+            re.S,
+        )
+        if not ts_match:
+            fail(f"TypeScript union {enum_name} not found in sdk/typescript/src/inference.ts")
+        ts_values = set(re.findall(r'"([^"]+)"', ts_match.group("body")))
+        schema_values = {str(v) for v in schema[enum_name]["enum"]}
+        compare(
+            enum_name,
+            ("python", py_values),
+            ("rust", rust_values),
+            ("typescript", ts_values),
+            ("schema", schema_values),
+        )
+
+    for name in (
+        "InferenceSessionLimits",
+        "InferenceProps",
+        "InferenceModelDescriptor",
+        "InferenceModelsResponse",
+        "InferenceStatus",
+        "InferenceCreateSessionRequest",
+        "InferenceCreateSessionResponse",
+        "InferenceGenerateRequest",
+        "InferenceGenerateResponse",
+        "InferenceCancelRequest",
+        "InferenceCancelResponse",
+        "InferenceErrorDetail",
+        "InferenceErrorResponse",
+        "InferenceMdnsTxt",
+    ):
+        cls = next(n for n in python_module.body if isinstance(n, ast.ClassDef) and n.name == name)
+        py_fields = {
+            n.target.id
+            for n in cls.body
+            if isinstance(n, ast.AnnAssign) and isinstance(n.target, ast.Name)
+        }
+        rust_block = re.search(rf"pub struct {name} \{{([^}}]+)\}}", rust).group(1)
+        ts_block = re.search(rf"export interface {name} \{{([^}}]+)\}}", ts).group(1)
+        compare(
+            name,
+            ("python", py_fields),
+            ("rust", set(re.findall(r"pub (\w+):", rust_block))),
+            ("typescript", set(re.findall(r"(\w+)\??\s*:", ts_block))),
+            ("schema", set(schema[name]["properties"])),
+        )
+
+
 def main() -> int:
     kap2_limits_parity()
     agent_response_parity()
@@ -266,6 +347,7 @@ def main() -> int:
     agentic_planning_fields()
     runtime_backend_parity()
     runtime_capabilities_parity()
+    inference_contract_parity()
     compare(
         "message kinds",
         ("rust", rust_kinds()),

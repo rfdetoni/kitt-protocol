@@ -699,3 +699,4 @@ export interface WorkerExecuteResponse {
 }
 
 export { CONTEXT_ENVELOPE_SCHEMA } from "./context-schema.js";
+export * from "./inference.js";

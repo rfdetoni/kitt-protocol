@@ -1,0 +1,219 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kitt.local/schemas/v1/inference.schema.json",
+  "title": "KITT Inference v1 Wire & Discovery Contracts",
+  "$defs": {
+    "InferenceSessionProtocol": {
+      "type": "string",
+      "enum": ["incremental_v1", "full_chat"]
+    },
+    "InferenceServerStatus": {
+      "type": "string",
+      "enum": ["ready", "busy", "draining", "loading", "idle_unloaded", "unavailable"]
+    },
+    "InferenceErrorCode": {
+      "type": "string",
+      "enum": [
+        "in_flight",
+        "model_changed",
+        "session_expired",
+        "revision_conflict",
+        "conflict",
+        "context_overflow",
+        "unauthorized",
+        "forbidden",
+        "rate_limited",
+        "model_not_found",
+        "unavailable"
+      ]
+    },
+    "InferenceSessionLimits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_body_bytes": { "type": ["integer", "null"], "minimum": 1 },
+        "max_messages": { "type": ["integer", "null"], "minimum": 1 },
+        "max_output_tokens": { "type": ["integer", "null"], "minimum": 1 },
+        "ttl_seconds": { "type": ["integer", "null"], "minimum": 1 },
+        "max_replay_bytes": { "type": ["integer", "null"], "minimum": 1 }
+      }
+    },
+    "InferenceProps": {
+      "type": "object",
+      "required": [
+        "provider",
+        "api_version",
+        "server_id",
+        "boot_id",
+        "session_protocols",
+        "capabilities"
+      ],
+      "properties": {
+        "provider": { "type": "string", "const": "kitt-inference" },
+        "api_version": { "type": "integer", "const": 1 },
+        "server_id": { "type": "string", "format": "uuid" },
+        "boot_id": { "type": "string", "format": "uuid" },
+        "session_protocols": {
+          "type": "array",
+          "minItems": 0,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "capabilities": {
+          "oneOf": [
+            { "type": "object" },
+            { "type": "array", "items": { "type": "string", "minLength": 1 } }
+          ]
+        },
+        "session_limits": { "$ref": "#/$defs/InferenceSessionLimits" },
+        "loaded_model": { "type": ["string", "null"] },
+        "model_fingerprint": { "type": ["string", "null"] },
+        "context_window": { "type": ["integer", "null"], "minimum": 1 }
+      }
+    },
+    "InferenceModelDescriptor": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "loaded": { "type": ["boolean", "null"] },
+        "context_window": { "type": ["integer", "null"], "minimum": 1 },
+        "model_fingerprint": { "type": ["string", "null"] },
+        "capabilities": {
+          "oneOf": [
+            { "type": "object" },
+            { "type": "array", "items": { "type": "string", "minLength": 1 } },
+            { "type": "null" }
+          ]
+        }
+      }
+    },
+    "InferenceModelsResponse": {
+      "type": "object",
+      "required": ["data"],
+      "properties": {
+        "data": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/InferenceModelDescriptor" }
+        }
+      }
+    },
+    "InferenceStatus": {
+      "type": "object",
+      "anyOf": [
+        { "required": ["status"] },
+        { "required": ["state"] }
+      ],
+      "properties": {
+        "status": { "type": ["string", "null"], "minLength": 1 },
+        "state": { "type": ["string", "null"], "minLength": 1 },
+        "server_id": { "type": ["string", "null"], "format": "uuid" },
+        "boot_id": { "type": ["string", "null"], "format": "uuid" },
+        "active": { "type": ["integer", "null"], "minimum": 0 },
+        "capacity": { "type": ["integer", "null"], "minimum": 1 },
+        "queued": { "type": ["integer", "null"], "minimum": 0 },
+        "estimated_wait_ms": { "type": ["number", "null"], "minimum": 0 },
+        "prefill_tps": { "type": ["number", "null"], "minimum": 0 },
+        "decode_tps": { "type": ["number", "null"], "minimum": 0 },
+        "sample_age_ms": { "type": ["number", "null"], "minimum": 0 }
+      }
+    },
+    "InferenceCreateSessionRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model", "request_id"],
+      "properties": {
+        "model": { "type": "string", "minLength": 1 },
+        "request_id": { "type": "string", "minLength": 1 }
+      }
+    },
+    "InferenceCreateSessionResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "revision"],
+      "properties": {
+        "session_id": { "type": "string", "minLength": 1 },
+        "revision": { "type": "integer", "minimum": 0 },
+        "model_fingerprint": { "type": ["string", "null"] },
+        "context_window": { "type": ["integer", "null"], "minimum": 1 },
+        "ttl_seconds": { "type": ["integer", "null"], "minimum": 1 }
+      }
+    },
+    "InferenceGenerateRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["base_revision", "request_id", "append", "generation"],
+      "properties": {
+        "base_revision": { "type": "integer", "minimum": 0 },
+        "request_id": { "type": "string", "minLength": 1 },
+        "append": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "generation": { "type": "object" }
+      }
+    },
+    "InferenceGenerateResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["session_id", "request_id", "revision", "committed", "choices"],
+      "properties": {
+        "session_id": { "type": "string", "minLength": 1 },
+        "request_id": { "type": "string", "minLength": 1 },
+        "revision": { "type": "integer", "minimum": 0 },
+        "committed": { "type": "boolean" },
+        "choices": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "usage": { "type": ["object", "null"] },
+        "timings": { "type": ["object", "null"] }
+      }
+    },
+    "InferenceCancelRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["request_id"],
+      "properties": {
+        "request_id": { "type": "string", "minLength": 1 }
+      }
+    },
+    "InferenceCancelResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["committed"],
+      "properties": {
+        "committed": { "type": "boolean" },
+        "session_id": { "type": ["string", "null"] },
+        "request_id": { "type": ["string", "null"] },
+        "revision": { "type": ["integer", "null"], "minimum": 0 },
+        "status": { "type": ["string", "null"] }
+      }
+    },
+    "InferenceErrorDetail": {
+      "type": "object",
+      "required": ["message"],
+      "properties": {
+        "code": { "type": ["string", "null"], "minLength": 1 },
+        "message": { "type": "string" }
+      }
+    },
+    "InferenceErrorResponse": {
+      "type": "object",
+      "required": ["error"],
+      "properties": {
+        "error": { "$ref": "#/$defs/InferenceErrorDetail" }
+      }
+    },
+    "InferenceMdnsTxt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["v", "id", "tls"],
+      "properties": {
+        "v": { "type": "string", "const": "1" },
+        "id": { "type": "string", "format": "uuid" },
+        "tls": { "type": "string", "const": "1" },
+        "boot_id": { "type": ["string", "null"], "format": "uuid" }
+      }
+    }
+  }
+}
